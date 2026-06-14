@@ -20,9 +20,8 @@ import logging
 import sqlite3
 import os
 from datetime import datetime, timezone
-from collections import defaultdict
 from typing import Optional
-from confluent_kafka import Consumer, KafkaError, KafkaException, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -30,6 +29,8 @@ logging.basicConfig(
     datefmt='%H:%M:%S'
 )
 log = logging.getLogger(__name__)
+
+ALERT_TOPIC = "iot.alerts.v1"
 
 # ─── Kafka Consumer Configuration ───────────────────────────────────────────
 KAFKA_CONFIG = {
@@ -97,10 +98,9 @@ class AnomalyDetectionModel:
         Batch inference: process multiple sensor readings at once.
         Returns list of alert dicts for anomalous readings only.
 
-        In production: readings → NumPy array → model.forward() → threshold post-processing
+        In production: readings → model.forward() → threshold post-processing
         """
         # Simulate model inference latency (realistic: 10-50ms per batch)
-        import numpy as np
         time.sleep(0.01 + (len(readings) * 0.0005))  # ~10ms base + 0.5ms per record
 
         alerts = []
@@ -276,6 +276,13 @@ class RebalanceHandler:
 # ─── Main Consumer Loop ──────────────────────────────────────────────────────
 def run_consumer():
     consumer = Consumer(KAFKA_CONFIG)
+
+    alert_producer = Producer({
+        'bootstrap.servers': 'localhost:9092,localhost:9094,localhost:9095',
+        'enable.idempotence': True,
+        'acks': 'all'
+    })
+    
     model = AnomalyDetectionModel()
     store = AlertStore(ALERTS_DB)
     rebalance_handler = RebalanceHandler(consumer, store)
@@ -351,6 +358,16 @@ def run_consumer():
                     partition=last_msg.partition(),
                     offset=last_msg.offset()
                 )
+
+                for alert in alerts:
+                    alert_producer.produce(
+                        ALERT_TOPIC,
+                        key=alert["sensor_id"],
+                        value=json.dumps(alert).encode("utf-8")
+                    )
+
+                alert_producer.flush()
+
                 total_alerts += new_alerts
 
                 for alert in alerts:
@@ -399,7 +416,14 @@ def run_consumer():
             consumer.commit(asynchronous=False)
         except Exception as e:
             log.error(f"Final commit failed: {e}")
+
+        try:
+            alert_producer.flush(10)
+        except Exception as e:
+            log.error(f"Alert producer flush failed: {e}")
+
         consumer.close()
+
         log.info(f"Consumer closed. Final stats: {model.stats()}")
 
 
