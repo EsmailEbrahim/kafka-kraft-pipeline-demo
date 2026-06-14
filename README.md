@@ -37,7 +37,6 @@ This project was designed and implemented as a demonstration of Kafka-based even
 * Confluent Kafka Python Client
 * Docker & Docker Compose
 * SQLite
-* NumPy
 * Kafka UI
 
 ---
@@ -45,37 +44,40 @@ This project was designed and implemented as a demonstration of Kafka-based even
 ## Architecture
 
 ```text
-┌──────────────────────┐
-│ Industrial Sensors   │
-│ (simulated)          │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│ producer.py          │
-│ IoT Sensor Producer  │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────────────────────┐
-│ Kafka Cluster (3 Brokers / KRaft)    │
-│                                      │
-│ kafka-1                              │
-│ kafka-2                              │
-│ kafka-3                              │
-└──────────┬───────────────────────────┘
-           │
-           ▼
-┌──────────────────────┐
-│ consumer_ai.py       │
-│ AI Inference Service │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│ SQLite Alert Store   │
-│ kafka_ai_alerts.db   │
-└──────────────────────┘
+                    ┌─────────────────────┐
+                    │ producer.py         │
+                    └──────────┬──────────┘
+                               │
+                               ▼
+             Topic: iot.sensor.readings.v1
+                               │
+                               ▼
+                    ┌─────────────────────┐
+                    │ consumer_ai.py      │
+                    │ AI Detection        │
+                    └──────────┬──────────┘
+                               │
+                ┌──────────────┴──────────────┐
+                │                             │
+                ▼                             ▼
+        SQLite Alert Store        Topic: iot.alerts.v1
+                                              │
+                     ┌────────────────────────┴────────────────────────┐
+                     │                                                 │
+                     ▼                                                 ▼
+         consumer_notifications.py             consumer_dashboard.py
+         Alert Notifications                   Real-Time Dashboard
+```
+
+```text
+Alert Topic: iot.alerts.v1
+
+Produced By:
+  consumer_ai.py
+
+Consumed By:
+  consumer_dashboard.py
+  consumer_notifications.py
 ```
 
 ---
@@ -84,12 +86,52 @@ This project was designed and implemented as a demonstration of Kafka-based even
 
 ```text
 .
-├── consumer_ai.py
-├── docker-compose.yml
 ├── producer.py
+├── consumer_ai.py
+├── consumer_dashboard.py
+├── consumer_notifications.py
+├── docker-compose.yml
+├── requirements.txt
 ├── README.md
-├── .gitignore
-└── requirements.txt
+├── LICENSE
+└── .gitignore
+```
+
+---
+
+### Fan-Out Architecture
+
+```text
+Kafka allows multiple independent services to consume the same event stream.
+
+In this demo:
+
+consumer_ai.py publishes alerts to:
+
+  iot.alerts.v1
+
+The alert topic is then consumed by:
+
+  • consumer_dashboard.py
+  • consumer_notifications.py
+
+Because they belong to different consumer groups, both services receive every alert independently.
+```
+
+---
+
+### Consumer Groups
+
+| Service       | Consumer Group               |
+| ------------- | ---------------------------- |
+| AI Detection  | anomaly-detection-service-v1 |
+| Dashboard     | dashboard-service-v1         |
+| Notifications | notification-service-v1      |
+
+Explanation:
+
+```text
+The Dashboard and Notification services consume the same topic but use different consumer groups, allowing both applications to receive all alert events.
 ```
 
 ---
@@ -411,8 +453,9 @@ pip install -r requirements.txt
 
 ---
 
-### 3. Start Consumer
+### 3. Start Consumers
 
+Terminal 1:
 ```bash
 python consumer_ai.py
 ```
@@ -423,6 +466,16 @@ Expected output:
 Consumer started
 Model loaded: v2.3.1
 Alert store initialized
+```
+
+Terminal 2:
+```bash
+python consumer_notifications.py
+```
+
+Terminal 3:
+```bash
+python consumer_dashboard.py
 ```
 
 ---

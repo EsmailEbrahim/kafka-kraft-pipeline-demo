@@ -34,6 +34,9 @@ services:
 
       # Storage
       KAFKA_LOG_DIRS: '/var/lib/kafka/data'
+
+      # Enable auto topic creation for ease of testing/demo purposes
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
     volumes:
       - kafka-1-data:/var/lib/kafka/data
     networks:
@@ -66,6 +69,9 @@ services:
       KAFKA_LOG_RETENTION_HOURS: 168
       KAFKA_HEAP_OPTS: '-Xmx1G -Xms1G'
       KAFKA_LOG_DIRS: '/var/lib/kafka/data'
+
+      # Enable auto topic creation for ease of testing/demo purposes
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
     volumes:
       - kafka-2-data:/var/lib/kafka/data
     networks:
@@ -93,6 +99,9 @@ services:
       KAFKA_LOG_RETENTION_HOURS: 168
       KAFKA_HEAP_OPTS: '-Xmx1G -Xms1G'
       KAFKA_LOG_DIRS: '/var/lib/kafka/data'
+
+      # Enable auto topic creation for ease of testing/demo purposes
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
     volumes:
       - kafka-3-data:/var/lib/kafka/data
     networks:
